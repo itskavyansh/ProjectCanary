@@ -133,6 +133,7 @@ function navItemClass(active: boolean) {
 /* ══════════════════════════════════════════════════════════════ */
 export function Navbar() {
   const location = useLocation();
+  const simulationActive = /^\/simulation(?:\/|$)/.test(location.pathname);
   const [mobileOpen, setMobileOpen]     = useState(false);
   const [openDropdown, setOpenDropdown] = useState<string | null>(null);
   const [searchOpen, setSearchOpen]     = useState(false);
@@ -199,7 +200,7 @@ export function Navbar() {
             />
             <span className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-[var(--nav-top-text)] truncate">
               <span className="hidden sm:inline">National Ground Stability Monitoring Network</span>
-              <span className="sm:hidden">NGSMN · ProjectCanary</span>
+              <span className="sm:hidden">{simulationActive ? "Simulation replay" : "NGSMN · ProjectCanary"}</span>
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -327,18 +328,24 @@ export function Navbar() {
                 )}
               </button>
 
-              {/* Live badge */}
-              <Link
-                to="/dashboard"
-                className="hidden items-center gap-1.5 rounded border border-white/25 bg-white/10 px-2.5 py-1.5 text-[0.7rem] font-bold uppercase tracking-wider text-white transition hover:bg-white/20 lg:inline-flex"
-                aria-label="Live monitoring dashboard"
-              >
-                <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-80" />
-                  <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-300" />
+              {simulationActive ? (
+                <span className="hidden items-center gap-1.5 rounded border border-white/25 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white sm:inline-flex">
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-300" aria-hidden="true" />
+                  Simulation replay
                 </span>
-                Live
-              </Link>
+              ) : (
+                <Link
+                  to="/dashboard"
+                  className="hidden items-center gap-1.5 rounded border border-white/25 bg-white/10 px-2.5 py-1.5 text-[0.7rem] font-bold uppercase tracking-wider text-white transition hover:bg-white/20 lg:inline-flex"
+                  aria-label="Live monitoring dashboard"
+                >
+                  <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-80" />
+                    <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-300" />
+                  </span>
+                  Live
+                </Link>
+              )}
 
               {/* Mobile toggle */}
               <button

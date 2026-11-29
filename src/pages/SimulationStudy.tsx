@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type SyntheticEvent } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
@@ -33,8 +33,6 @@ import {
   YAxis,
 } from "recharts";
 import { DataStatus } from "../components/DataStatus";
-import { StatusBadge } from "../components/StatusBadge";
-import type { SensorReading } from "../types/sensor";
 import { deepSanitizeSim } from "./simulationText";
 import {
   EXPECTED_SIM_BANNER,
@@ -103,12 +101,14 @@ function SimTrendChart({
   unit,
   color,
   reference,
+  markerTime,
 }: {
   data: SimTrendPoint[];
   label: string;
   unit: string;
   color: string;
   reference?: { y: number; label: string };
+  markerTime?: number;
 }) {
   const gid = `sim-gradient-${label.replace(/[^A-Za-z0-9]/g, "")}`;
   return (
@@ -122,7 +122,7 @@ function SimTrendChart({
           style={{ backgroundColor: color }}
         />
       </div>
-      <div className="h-64 min-w-0">
+      <div className={markerTime === undefined ? "h-64 min-w-0" : "h-40 min-w-0 sm:h-56"}>
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 10, right: 28, left: 4, bottom: 0 }}>
             <defs>
@@ -150,6 +150,9 @@ function SimTrendChart({
                 style: { fill: "var(--chart-labels)", fontSize: 11, textAnchor: "middle" },
               }}
             />
+            {markerTime !== undefined && (
+              <ReferenceLine x={markerTime} stroke="var(--text-secondary)" strokeDasharray="4 3" />
+            )}
             {reference && (
               <ReferenceLine
                 y={reference.y}
@@ -323,12 +326,6 @@ function fmtEveryHours(hours: number | null | undefined): string {
   return `${hours.toFixed(1)} h`;
 }
 
-function mapSimClassToBadgeStatus(cls: string): SensorReading["status"] {
-  if (cls === "normal" || cls === "transition") return "NORMAL";
-  if (cls === "rapid") return "CRITICAL";
-  return "WARNING";
-}
-
 async function fetchAndValidateSimJson<T>(
   fileName: string,
   requiredKeys: string[]
@@ -415,6 +412,9 @@ function SyntheticBanner({
         results represent live field telemetry or a real mine warning.{" "}
         {compressionNote ?? ""}
       </p>
+      <p className="mt-2 text-xs font-semibold text-[var(--alert-critical-text)]">
+        Simulated decision support, not a safety interlock.
+      </p>
     </div>
   );
 }
@@ -425,7 +425,7 @@ export function SimulationStudy() {
   const navigate = useNavigate();
 
   const activeTab: SimTabId = useMemo(() => {
-    const candidate = (routeTab || searchParams.get("tab") || "overview").toLowerCase();
+    const candidate = (routeTab || searchParams.get("tab") || "replay").toLowerCase();
     if (
       candidate === "overview" ||
       candidate === "results" ||
@@ -435,10 +435,11 @@ export function SimulationStudy() {
     ) {
       return candidate;
     }
-    return "overview";
+    return "replay";
   }, [routeTab, searchParams]);
 
   const handleSelectTab = (tabId: SimTabId) => {
+    setIsPlaying(false);
     navigate(`/simulation/${tabId}`);
   };
 
@@ -458,8 +459,8 @@ export function SimulationStudy() {
 
   // Interactive state for Replay view
   const [selectedReplayClass, setSelectedReplayClass] =
-    useState<ReplayClassKey>("gradual");
-  const [playbackIdx, setPlaybackIdx] = useState<number>(45);
+    useState<ReplayClassKey>(JUDGE_EXAMPLES[0].key);
+  const [selectedPlaybackIdx, setPlaybackIdx] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1);
   const [selectedTrendNode, setSelectedTrendNode] = useState<
@@ -640,12 +641,15 @@ export function SimulationStudy() {
     return bundle.replays[selectedReplayClass];
   }, [bundle, selectedReplayClass]);
 
+  const playbackIdx = selectedPlaybackIdx ?? keyMomentIndex(currentReplay, selectedReplayClass) ?? 0;
+
   useEffect(() => {
-    if (!isPlaying || !currentReplay) return;
+    if (activeTab !== "replay" || !isPlaying || !currentReplay) return;
     const maxIdx = currentReplay.windows.length - 1;
     const intervalMs = Math.max(120, Math.round(450 / playbackSpeed));
     const timer = window.setInterval(() => {
-      setPlaybackIdx((prev) => {
+      setPlaybackIdx((previous) => {
+        const prev = previous ?? keyMomentIndex(currentReplay, selectedReplayClass) ?? 0;
         if (prev >= maxIdx) {
           setIsPlaying(false);
           return maxIdx;
@@ -654,7 +658,7 @@ export function SimulationStudy() {
       });
     }, intervalMs);
     return () => window.clearInterval(timer);
-  }, [isPlaying, currentReplay, playbackSpeed]);
+  }, [activeTab, isPlaying, currentReplay, playbackSpeed, selectedReplayClass]);
 
   // Per-node series in simulated seconds for the simulation-local trend charts
   const trendChartHistory = useMemo(() => {
@@ -670,44 +674,55 @@ export function SimulationStudy() {
   }, [currentReplay, playbackIdx, selectedTrendNode]);
 
   return (
-    <main id="main-content" className="dashboard-shell py-8 lg:py-10">
-      {/* Persistent safety banner required on every simulation view */}
-      <SyntheticBanner
-        gitCommit={bundle?.summary.git_commit}
-        compressionNote={bundle?.summary.compression_factor.note}
-      />
+    <main id="main-content" className={activeTab === "replay" ? "dashboard-shell py-4 sm:py-6" : "dashboard-shell py-8 lg:py-10"}>
+      {activeTab !== "replay" && (
+        <SyntheticBanner
+          gitCommit={bundle?.summary.git_commit}
+          compressionNote={bundle?.summary.compression_factor.note}
+        />
+      )}
 
-      {/* Page Header & Sub-View Navigation */}
-      <header className="mb-8 flex flex-col gap-5">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="eyebrow mb-1.5">
-              Offline Synthetic Benchmark Archive (v1.0-clean · v3 Models)
-            </p>
-            <h1 className="page-title">
-              Simulation Study & Sensitivity Analysis
-            </h1>
-            <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-secondary)]">
-              Read-only evaluation of the 4-corner-node (MPU6050 IMU + ADS1115
-              piezo) + central LiDAR hub chunk architecture across 6 synthetic
-              classes, 3 models, installation-yaw errors, non-Gaussian trough/slope
-              geometries, and literature parameter ranges.
+      <header className={activeTab === "replay" ? "mb-3 space-y-2.5" : "mb-8 flex flex-col gap-5"}>
+        {activeTab === "replay" ? (
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <h1 className="section-title">Simulation replay</h1>
+            <p className="text-xs font-semibold text-[var(--status-warning)]">
+              Simulated decision support, not a safety interlock.
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="rounded-full border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-1 font-mono text-xs font-bold tracking-wide text-[var(--text-secondary)]">
-              STATIC ARCHIVE
-            </span>
-            <span className="font-mono text-xs text-[var(--text-muted)]">
-              Static JSON · Zero Live Network Calls
-            </span>
+        ) : (
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="eyebrow mb-1.5">
+                Offline Synthetic Benchmark Archive (v1.0-clean · v3 Models)
+              </p>
+              <h1 className="page-title">
+                Simulation Study & Sensitivity Analysis
+              </h1>
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-secondary)]">
+                Read-only evaluation of the 4-corner-node (MPU6050 IMU + ADS1115
+                piezo) + central LiDAR hub chunk architecture across 6 synthetic
+                classes, 3 models, installation-yaw errors, non-Gaussian trough/slope
+                geometries, and literature parameter ranges.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-1 font-mono text-xs font-bold tracking-wide text-[var(--text-secondary)]">
+                STATIC ARCHIVE
+              </span>
+              <span className="font-mono text-xs text-[var(--text-muted)]">
+                Static JSON · Zero Live Network Calls
+              </span>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Sub-view tab bar */}
         <nav
           aria-label="Simulation study views"
-          className="panel-surface grid grid-cols-1 gap-1.5 rounded-xl p-2 sm:grid-cols-2 lg:grid-cols-5"
+          className={activeTab === "replay"
+            ? "panel-surface flex flex-wrap gap-1 rounded-xl p-1"
+            : "panel-surface grid grid-cols-1 gap-1.5 rounded-xl p-2 sm:grid-cols-2 lg:grid-cols-5"}
         >
           {SIM_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -718,23 +733,25 @@ export function SimulationStudy() {
                 type="button"
                 onClick={() => handleSelectTab(tab.id)}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex flex-col items-start gap-1 rounded-lg px-3.5 py-2.5 text-left transition ${
+                className={`flex flex-col items-start gap-1 rounded-lg text-left transition ${
+                  activeTab === "replay" ? "px-2 py-1.5 sm:px-3.5" : "px-3.5 py-2.5"
+                } ${
                   isActive
                     ? "bg-[var(--brand-green)] text-white shadow-xs"
                     : "bg-[var(--surface-alt)] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
                 }`}
               >
                 <span className="flex items-center gap-2 text-xs font-bold tracking-wide">
-                  <Icon className="h-4 w-4 shrink-0" />
-                  {tab.label}
+                  <Icon className={activeTab === "replay" ? "hidden h-4 w-4 shrink-0 sm:block" : "h-4 w-4 shrink-0"} />
+                  {activeTab === "replay" ? tab.label.slice(3) : tab.label}
                 </span>
-                <span
+                {activeTab !== "replay" && <span
                   className={`text-[0.68rem] leading-tight ${
                     isActive ? "text-white/85" : "text-[var(--text-muted)]"
                   }`}
                 >
                   {tab.shortDesc}
-                </span>
+                </span>}
               </button>
             );
           })}
@@ -798,7 +815,7 @@ export function SimulationStudy() {
                 setSelectedReplayClass(cls);
                 const firstExpWin =
                   bundle.explanations[cls]?.explanations[0]?.window_idx ?? 45;
-                setPlaybackIdx(firstExpWin);
+                setPlaybackIdx(keyMomentIndex(bundle.replays[cls], cls) ?? firstExpWin);
               }}
               playbackIdx={playbackIdx}
               onChangePlaybackIdx={(idx) => {
@@ -2755,6 +2772,28 @@ function RobustnessSection({
 /* ══════════════════════════════════════════════════════════════════════════ */
 /* VIEW 4: REPLAY                                                             */
 /* ══════════════════════════════════════════════════════════════════════════ */
+const JUDGE_EXAMPLES = [
+  { key: "rapid", title: "Rapid ground movement", windowId: 34 },
+  { key: "sensor_fault", title: "Sensor tilt fault", windowId: 41 },
+] as const;
+
+const REPLAY_LABELS: Record<string, string> = {
+  normal: "Normal",
+  transition: "Transition",
+  gradual: "Gradual ground movement",
+  rapid: "Rapid ground movement",
+  abnormal_vibration: "Abnormal vibration",
+  sensor_fault: "Sensor fault",
+  comm_fault: "Communications fault",
+};
+
+function keyMomentIndex(replay: SimReplayData | null, selectedClass: ReplayClassKey) {
+  const example = JUDGE_EXAMPLES.find((item) => item.key === selectedClass);
+  if (!replay || !example) return undefined;
+  const index = replay.windows.findIndex((window) => window.window_idx === example.windowId);
+  return index < 0 ? undefined : index;
+}
+
 function ReplaySection({
   replay,
   explanationsData,
@@ -2789,6 +2828,25 @@ function ReplaySection({
     replay.windows.length - 1
   );
   const currentWin = replay.windows[safeIdx];
+  const [technicalOpen, setTechnicalOpen] = useState(false);
+  const handleTechnicalToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
+    setTechnicalOpen(event.currentTarget.open);
+  };
+  const keyIndex = keyMomentIndex(replay, selectedClass);
+  const keyWindow = keyIndex === undefined ? undefined : replay.windows[keyIndex];
+  const showFaultTilt = selectedClass === "sensor_fault";
+  const primaryChart = useMemo(
+    () => replay.windows.map((window) => ({
+      t: window.t_end,
+      value: showFaultTilt ? window.node_mean_tilt_deg.NODE_03 : window.lidar_range_change_m.hub_common_mode_m * 100,
+    })),
+    [replay.windows, showFaultTilt]
+  );
+  const simulationLabel = REPLAY_LABELS[currentWin.true_label] ?? currentWin.true_label;
+  const alarmLabel = REPLAY_LABELS[currentWin.alarm_state] ?? currentWin.alarm_state;
+  const chartUnit = showFaultTilt ? "°" : "cm";
+  const chartLabel = showFaultTilt ? "Node 3 mean tilt" : "Hub LiDAR mean range change";
+  const reading = fmtNum(primaryChart[safeIdx].value, 2);
 
   const explanationByIdx = useMemo(() => {
     const map = new Map<number, SimReplayExplanationsData["explanations"][number]>();
@@ -2831,19 +2889,105 @@ function ReplaySection({
   );
 
   return (
-    <div className="space-y-8">
-      {/* Start here guidance line */}
-      <p
-        data-testid="start-here-replay"
-        className="rounded-lg border border-[var(--border)] bg-[var(--surface-alt)] px-4 py-2.5 text-xs font-medium text-[var(--text-primary)]"
-      >
-        <strong className="font-bold text-[var(--brand-green)]">
-          Start here:
-        </strong>{" "}
-        Pick one of the 6 scenario classes, scrub or play the 95-window timeline
-        ribbon, and read the advisory explanation card for the selected window.
-      </p>
+    <div className="space-y-3">
+      <section className="panel-surface space-y-3 rounded-2xl p-3 sm:p-5" aria-label="Judge replay" data-testid="start-here-replay">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-1.5" aria-label="Demo examples" role="group">
+            {JUDGE_EXAMPLES.map((example) => (
+              <button
+                key={example.key}
+                type="button"
+                aria-pressed={selectedClass === example.key}
+                onClick={() => onSelectClass(example.key)}
+                className={"rounded-lg border px-2.5 py-1.5 text-xs font-bold sm:px-4 sm:py-2 " + (
+                  selectedClass === example.key
+                    ? "border-[var(--brand-green)] bg-[var(--brand-green)] text-white"
+                    : "border-[var(--border)] bg-[var(--surface-alt)] text-[var(--text-primary)] hover:border-[var(--brand-teal)]"
+                )}
+              >
+                {example.title}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onTogglePlay}
+              className="btn-primary px-4 py-2 text-xs"
+              aria-label={isPlaying ? "Pause replay" : "Play replay"}
+            >
+              {isPlaying ? (
+                <>
+                  <Pause className="h-4 w-4" /> Pause
+                </>
+              ) : (
+                <>
+                  <Play className="h-4 w-4" /> Play
+                </>
+              )}
+            </button>
+            {keyIndex !== undefined && keyWindow && (
+              <button type="button" onClick={() => onChangePlaybackIdx(keyIndex)} className="btn-secondary px-3 py-2 text-xs">
+                Jump to key moment <span className="font-mono">{keyWindow.t_end} s</span>
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center gap-3">
+          <p className="shrink-0 font-mono text-xs text-[var(--text-muted)]" data-testid="replay-window">
+            Window {currentWin.window_idx} · {currentWin.t_start}–{currentWin.t_end} s
+          </p>
+          <label htmlFor="replay-scrubber" className="sr-only">
+            Window timeline scrubber
+          </label>
+          <input
+            id="replay-scrubber"
+            type="range"
+            min={0}
+            max={replay.windows.length - 1}
+            value={safeIdx}
+            onChange={(e) => onChangePlaybackIdx(Number(e.target.value))}
+            className="min-w-0 flex-1 cursor-pointer accent-[var(--brand-green)]"
+          />
+        </div>
+        <dl className="grid gap-2 border-y border-[var(--border)] py-2.5 sm:grid-cols-3 sm:gap-4">
+          <div>
+            <dt className="text-xs font-semibold text-[var(--text-muted)]">What happened in the simulation</dt>
+            <dd className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
+              {simulationLabel}{showFaultTilt && currentWin.true_label === "sensor_fault" && replay.run_metadata.fault_types === "bias_step"
+                ? " (injected tilt bias)" : ""}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold text-[var(--text-muted)]">What the sensors showed</dt>
+            <dd className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
+              {chartLabel} {reading}{chartUnit === "°" ? "" : " "}{chartUnit}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs font-semibold text-[var(--text-muted)]">What the software reported</dt>
+            <dd className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
+              Persisted alarm · {alarmLabel}
+              {currentWin.alarm_state !== currentWin.true_label && <span className="ml-2 text-xs text-[var(--status-warning)]">Differs from simulation</span>}
+            </dd>
+          </div>
+        </dl>
+        <SimTrendChart
+          data={primaryChart}
+          label={chartLabel}
+          unit={chartUnit}
+          color="var(--chart-series-1)"
+          markerTime={currentWin.t_end}
+        />
+      </section>
 
+      <details
+        className="panel-surface rounded-xl p-3 sm:p-4"
+        onToggle={handleTechnicalToggle}
+      >
+        <summary className="cursor-pointer text-sm font-bold text-[var(--text-primary)]">Technical details</summary>
+        {technicalOpen && (
+        <div className="mt-3 space-y-5">
       {/* Run Selector & Fixed Rule Documentation */}
       <section className="panel-surface rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -2919,22 +3063,6 @@ function ReplaySection({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onTogglePlay}
-              className="btn-primary px-4 py-2 text-xs"
-              aria-label={isPlaying ? "Pause replay" : "Play replay"}
-            >
-              {isPlaying ? (
-                <>
-                  <Pause className="h-4 w-4" /> Pause
-                </>
-              ) : (
-                <>
-                  <Play className="h-4 w-4" /> Play
-                </>
-              )}
-            </button>
-            <button
-              type="button"
               onClick={() => onChangePlaybackIdx(Math.max(0, safeIdx - 1))}
               className="btn-secondary px-3 py-2 text-xs"
               aria-label="Step back one window"
@@ -2990,22 +3118,6 @@ function ReplaySection({
           </div>
         </div>
 
-        {/* Scrubber Slider */}
-        <div>
-          <label htmlFor="replay-scrubber" className="sr-only">
-            Window timeline scrubber
-          </label>
-          <input
-            id="replay-scrubber"
-            type="range"
-            min={0}
-            max={replay.windows.length - 1}
-            value={safeIdx}
-            onChange={(e) => onChangePlaybackIdx(Number(e.target.value))}
-            className="w-full accent-[var(--brand-green)] cursor-pointer"
-          />
-        </div>
-
         {/* Window Classification vs Persisted Alarm vs Advisory Unknown Flag Strip */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-alt)] p-3">
@@ -3016,9 +3128,6 @@ function ReplaySection({
               <span className="font-mono text-sm font-extrabold text-[var(--text-primary)]">
                 {currentWin.true_label}
               </span>
-              <StatusBadge
-                status={mapSimClassToBadgeStatus(currentWin.true_label)}
-              />
             </div>
           </div>
 
@@ -3044,9 +3153,6 @@ function ReplaySection({
               <span className="font-mono text-sm font-extrabold text-[var(--text-primary)]">
                 {currentWin.alarm_state}
               </span>
-              <StatusBadge
-                status={mapSimClassToBadgeStatus(currentWin.alarm_state)}
-              />
             </div>
           </div>
 
@@ -3757,6 +3863,9 @@ function ReplaySection({
             />
           </div>
         </div>
+      </details>
+        </div>
+        )}
       </details>
     </div>
   );
