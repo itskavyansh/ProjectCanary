@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
+  ArrowLeft,
   BarChart3,
   BookOpen,
   Compass,
@@ -629,57 +630,47 @@ export function SimulationStudy() {
   }, [currentReplay, playbackIdx, selectedTrendNode]);
 
   return (
-    <main id="main-content" className={activeTab === "replay" ? "dashboard-shell py-4 sm:py-6" : "dashboard-shell py-8 lg:py-10"}>
-      {activeTab !== "replay" && (
-        <SyntheticBanner
-          gitCommit={bundle?.summary.git_commit}
-          compressionNote={bundle?.summary.compression_factor.note}
-        />
-      )}
+    <main id="main-content" className="dashboard-shell py-8 lg:py-10">
+      <SyntheticBanner
+        gitCommit={bundle?.summary.git_commit}
+        compressionNote={bundle?.summary.compression_factor.note}
+      />
 
-      <Link to="/simulation" className="btn-secondary mb-4 text-sm">? Back to Stage 3 demo</Link>
+      <Link to="/simulation" className="btn-secondary mb-4 text-sm">
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        Back to Stage 3 demo
+      </Link>
 
-      <header className={activeTab === "replay" ? "mb-3 space-y-2.5" : "mb-8 flex flex-col gap-5"}>
-        {activeTab === "replay" ? (
-          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h1 className="section-title">Technical study replay</h1>
-            <p className="text-xs font-semibold text-[var(--status-warning)]">
-              Simulated decision support, not a safety interlock.
+      <header className="mb-8 flex flex-col gap-5">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="eyebrow mb-1.5">
+              Offline Synthetic Benchmark Archive (v1.0-clean · v3 Models)
+            </p>
+            <h1 className="page-title">
+              Simulation Study & Sensitivity Analysis
+            </h1>
+            <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-secondary)]">
+              Read-only evaluation of the 4-corner-node (MPU6050 IMU + ADS1115
+              piezo) + central LiDAR hub chunk architecture across 6 synthetic
+              classes, 3 models, installation-yaw errors, non-Gaussian trough/slope
+              geometries, and literature parameter ranges.
             </p>
           </div>
-        ) : (
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <p className="eyebrow mb-1.5">
-                Offline Synthetic Benchmark Archive (v1.0-clean · v3 Models)
-              </p>
-              <h1 className="page-title">
-                Simulation Study & Sensitivity Analysis
-              </h1>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--text-secondary)]">
-                Read-only evaluation of the 4-corner-node (MPU6050 IMU + ADS1115
-                piezo) + central LiDAR hub chunk architecture across 6 synthetic
-                classes, 3 models, installation-yaw errors, non-Gaussian trough/slope
-                geometries, and literature parameter ranges.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="rounded-full border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-1 font-mono text-xs font-bold tracking-wide text-[var(--text-secondary)]">
-                STATIC ARCHIVE
-              </span>
-              <span className="font-mono text-xs text-[var(--text-muted)]">
-                Static JSON · Zero Live Network Calls
-              </span>
-            </div>
+          <div className="flex items-center gap-2">
+            <span className="rounded-full border border-[var(--border)] bg-[var(--surface-alt)] px-3 py-1 font-mono text-xs font-bold tracking-wide text-[var(--text-secondary)]">
+              STATIC ARCHIVE
+            </span>
+            <span className="font-mono text-xs text-[var(--text-muted)]">
+              Static JSON · Zero Live Network Calls
+            </span>
           </div>
-        )}
+        </div>
 
         {/* Sub-view tab bar */}
         <nav
           aria-label="Simulation study views"
-          className={activeTab === "replay"
-            ? "panel-surface flex flex-wrap gap-1 rounded-xl p-1"
-            : "panel-surface grid grid-cols-1 gap-1.5 rounded-xl p-2 sm:grid-cols-2 lg:grid-cols-5"}
+          className="panel-surface grid grid-cols-1 gap-1.5 rounded-xl p-2 sm:grid-cols-2 lg:grid-cols-5"
         >
           {SIM_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -690,25 +681,23 @@ export function SimulationStudy() {
                 type="button"
                 onClick={() => handleSelectTab(tab.id)}
                 aria-current={isActive ? "page" : undefined}
-                className={`flex flex-col items-start gap-1 rounded-lg text-left transition ${
-                  activeTab === "replay" ? "px-2 py-1.5 sm:px-3.5" : "px-3.5 py-2.5"
-                } ${
+                className={`flex flex-col items-start gap-1 rounded-lg px-3.5 py-2.5 text-left transition ${
                   isActive
                     ? "bg-[var(--brand-green)] text-white shadow-xs"
                     : "bg-[var(--surface-alt)] text-[var(--text-primary)] hover:bg-[var(--surface-muted)]"
                 }`}
               >
                 <span className="flex items-center gap-2 text-xs font-bold tracking-wide">
-                  <Icon className={activeTab === "replay" ? "hidden h-4 w-4 shrink-0 sm:block" : "h-4 w-4 shrink-0"} />
-                  {activeTab === "replay" ? tab.label.slice(3) : tab.label}
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {tab.label}
                 </span>
-                {activeTab !== "replay" && <span
+                <span
                   className={`text-[0.68rem] leading-tight ${
                     isActive ? "text-white/85" : "text-[var(--text-muted)]"
                   }`}
                 >
                   {tab.shortDesc}
-                </span>}
+                </span>
               </button>
             );
           })}
