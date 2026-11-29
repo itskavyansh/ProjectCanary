@@ -7,6 +7,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Home } from "./pages/Home";
 import { NodeDetail } from "./pages/NodeDetail";
 import { RiskScore } from "./pages/RiskScore";
+import { Simulation } from "./pages/SimulationDemo";
 import { SimulationStudy } from "./pages/SimulationStudy";
 import { StructuralHealth } from "./pages/StructuralHealth";
 import { TrendAnalysis } from "./pages/TrendAnalysis";
@@ -25,7 +26,7 @@ function DashboardLayout() {
           <Route path="/node/:nodeId"       element={<NodeDetail />} />
           <Route path="/trend-analysis"     element={<TrendAnalysis />} />
           <Route path="/alerts"             element={<Alerts />} />
-          <Route path="/simulation"         element={<SimulationStudy />} />
+          <Route path="/simulation"         element={<Simulation />} />
           <Route path="/simulation/:tab"    element={<SimulationStudy />} />
         </Routes>
       </div>

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type SyntheticEvent } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   BarChart3,
@@ -33,10 +33,10 @@ import {
   YAxis,
 } from "recharts";
 import { DataStatus } from "../components/DataStatus";
+import { fetchAndValidateSimJson, JUDGE_EXAMPLES, keyMomentIndex, REPLAY_FRAME_MS } from "./simulationReplay";
 import { deepSanitizeSim } from "./simulationText";
 import {
   EXPECTED_SIM_BANNER,
-  validateSimEnvelope,
   type ReplayClassKey,
   type SimBundle,
   type SimParametersData,
@@ -101,14 +101,12 @@ function SimTrendChart({
   unit,
   color,
   reference,
-  markerTime,
 }: {
   data: SimTrendPoint[];
   label: string;
   unit: string;
   color: string;
   reference?: { y: number; label: string };
-  markerTime?: number;
 }) {
   const gid = `sim-gradient-${label.replace(/[^A-Za-z0-9]/g, "")}`;
   return (
@@ -122,7 +120,7 @@ function SimTrendChart({
           style={{ backgroundColor: color }}
         />
       </div>
-      <div className={markerTime === undefined ? "h-64 min-w-0" : "h-40 min-w-0 sm:h-56"}>
+      <div className="h-64 min-w-0">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={data} margin={{ top: 10, right: 28, left: 4, bottom: 0 }}>
             <defs>
@@ -150,9 +148,6 @@ function SimTrendChart({
                 style: { fill: "var(--chart-labels)", fontSize: 11, textAnchor: "middle" },
               }}
             />
-            {markerTime !== undefined && (
-              <ReferenceLine x={markerTime} stroke="var(--text-secondary)" strokeDasharray="4 3" />
-            )}
             {reference && (
               <ReferenceLine
                 y={reference.y}
@@ -324,46 +319,6 @@ function fmtEveryHours(hours: number | null | undefined): string {
     return `${(hours * 60).toFixed(1)} min`;
   }
   return `${hours.toFixed(1)} h`;
-}
-
-async function fetchAndValidateSimJson<T>(
-  fileName: string,
-  requiredKeys: string[]
-): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(`/sim/${fileName}`);
-  } catch (err) {
-    throw new Error(
-      `Failed to load simulation file "/sim/${fileName}": ${
-        err instanceof Error ? err.message : "Network error"
-      }`
-    );
-  }
-  if (!response.ok) {
-    throw new Error(
-      `Missing simulation data file "/sim/${fileName}" (HTTP ${response.status}). Run "python simulation/scripts/export_dashboard_data.py" to regenerate.`
-    );
-  }
-  const contentType = response.headers.get("content-type") || "";
-  const text = await response.text();
-  if (contentType.includes("text/html") || text.trim().startsWith("<!DOCTYPE")) {
-    throw new Error(
-      `Simulation data file "/sim/${fileName}" was not found (server returned HTML fallback instead of JSON).`
-    );
-  }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch (err) {
-    throw new Error(
-      `Malformed JSON in "/sim/${fileName}": ${
-        err instanceof Error ? err.message : "Parse error"
-      }`
-    );
-  }
-  validateSimEnvelope(parsed, fileName, requiredKeys);
-  return parsed as T;
 }
 
 /* ─── Persistent Top Safety Banner shown on every Simulation view ─── */
@@ -646,7 +601,7 @@ export function SimulationStudy() {
   useEffect(() => {
     if (activeTab !== "replay" || !isPlaying || !currentReplay) return;
     const maxIdx = currentReplay.windows.length - 1;
-    const intervalMs = Math.max(120, Math.round(450 / playbackSpeed));
+    const intervalMs = Math.max(120, Math.round(REPLAY_FRAME_MS / playbackSpeed));
     const timer = window.setInterval(() => {
       setPlaybackIdx((previous) => {
         const prev = previous ?? keyMomentIndex(currentReplay, selectedReplayClass) ?? 0;
@@ -682,10 +637,12 @@ export function SimulationStudy() {
         />
       )}
 
+      <Link to="/simulation" className="btn-secondary mb-4 text-sm">? Back to Stage 3 demo</Link>
+
       <header className={activeTab === "replay" ? "mb-3 space-y-2.5" : "mb-8 flex flex-col gap-5"}>
         {activeTab === "replay" ? (
           <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <h1 className="section-title">Simulation replay</h1>
+            <h1 className="section-title">Technical study replay</h1>
             <p className="text-xs font-semibold text-[var(--status-warning)]">
               Simulated decision support, not a safety interlock.
             </p>
@@ -2772,28 +2729,6 @@ function RobustnessSection({
 /* ══════════════════════════════════════════════════════════════════════════ */
 /* VIEW 4: REPLAY                                                             */
 /* ══════════════════════════════════════════════════════════════════════════ */
-const JUDGE_EXAMPLES = [
-  { key: "rapid", title: "Rapid ground movement", windowId: 34 },
-  { key: "sensor_fault", title: "Sensor tilt fault", windowId: 41 },
-] as const;
-
-const REPLAY_LABELS: Record<string, string> = {
-  normal: "Normal",
-  transition: "Transition",
-  gradual: "Gradual ground movement",
-  rapid: "Rapid ground movement",
-  abnormal_vibration: "Abnormal vibration",
-  sensor_fault: "Sensor fault",
-  comm_fault: "Communications fault",
-};
-
-function keyMomentIndex(replay: SimReplayData | null, selectedClass: ReplayClassKey) {
-  const example = JUDGE_EXAMPLES.find((item) => item.key === selectedClass);
-  if (!replay || !example) return undefined;
-  const index = replay.windows.findIndex((window) => window.window_idx === example.windowId);
-  return index < 0 ? undefined : index;
-}
-
 function ReplaySection({
   replay,
   explanationsData,
@@ -2828,25 +2763,6 @@ function ReplaySection({
     replay.windows.length - 1
   );
   const currentWin = replay.windows[safeIdx];
-  const [technicalOpen, setTechnicalOpen] = useState(false);
-  const handleTechnicalToggle = (event: SyntheticEvent<HTMLDetailsElement>) => {
-    setTechnicalOpen(event.currentTarget.open);
-  };
-  const keyIndex = keyMomentIndex(replay, selectedClass);
-  const keyWindow = keyIndex === undefined ? undefined : replay.windows[keyIndex];
-  const showFaultTilt = selectedClass === "sensor_fault";
-  const primaryChart = useMemo(
-    () => replay.windows.map((window) => ({
-      t: window.t_end,
-      value: showFaultTilt ? window.node_mean_tilt_deg.NODE_03 : window.lidar_range_change_m.hub_common_mode_m * 100,
-    })),
-    [replay.windows, showFaultTilt]
-  );
-  const simulationLabel = REPLAY_LABELS[currentWin.true_label] ?? currentWin.true_label;
-  const alarmLabel = REPLAY_LABELS[currentWin.alarm_state] ?? currentWin.alarm_state;
-  const chartUnit = showFaultTilt ? "°" : "cm";
-  const chartLabel = showFaultTilt ? "Node 3 mean tilt" : "Hub LiDAR mean range change";
-  const reading = fmtNum(primaryChart[safeIdx].value, 2);
 
   const explanationByIdx = useMemo(() => {
     const map = new Map<number, SimReplayExplanationsData["explanations"][number]>();
@@ -2890,104 +2806,6 @@ function ReplaySection({
 
   return (
     <div className="space-y-3">
-      <section className="panel-surface space-y-3 rounded-2xl p-3 sm:p-5" aria-label="Judge replay" data-testid="start-here-replay">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap gap-1.5" aria-label="Demo examples" role="group">
-            {JUDGE_EXAMPLES.map((example) => (
-              <button
-                key={example.key}
-                type="button"
-                aria-pressed={selectedClass === example.key}
-                onClick={() => onSelectClass(example.key)}
-                className={"rounded-lg border px-2.5 py-1.5 text-xs font-bold sm:px-4 sm:py-2 " + (
-                  selectedClass === example.key
-                    ? "border-[var(--brand-green)] bg-[var(--brand-green)] text-white"
-                    : "border-[var(--border)] bg-[var(--surface-alt)] text-[var(--text-primary)] hover:border-[var(--brand-teal)]"
-                )}
-              >
-                {example.title}
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onTogglePlay}
-              className="btn-primary px-4 py-2 text-xs"
-              aria-label={isPlaying ? "Pause replay" : "Play replay"}
-            >
-              {isPlaying ? (
-                <>
-                  <Pause className="h-4 w-4" /> Pause
-                </>
-              ) : (
-                <>
-                  <Play className="h-4 w-4" /> Play
-                </>
-              )}
-            </button>
-            {keyIndex !== undefined && keyWindow && (
-              <button type="button" onClick={() => onChangePlaybackIdx(keyIndex)} className="btn-secondary px-3 py-2 text-xs">
-                Jump to key moment <span className="font-mono">{keyWindow.t_end} s</span>
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
-          <p className="shrink-0 font-mono text-xs text-[var(--text-muted)]" data-testid="replay-window">
-            Window {currentWin.window_idx} · {currentWin.t_start}–{currentWin.t_end} s
-          </p>
-          <label htmlFor="replay-scrubber" className="sr-only">
-            Window timeline scrubber
-          </label>
-          <input
-            id="replay-scrubber"
-            type="range"
-            min={0}
-            max={replay.windows.length - 1}
-            value={safeIdx}
-            onChange={(e) => onChangePlaybackIdx(Number(e.target.value))}
-            className="min-w-0 flex-1 cursor-pointer accent-[var(--brand-green)]"
-          />
-        </div>
-        <dl className="grid gap-2 border-y border-[var(--border)] py-2.5 sm:grid-cols-3 sm:gap-4">
-          <div>
-            <dt className="text-xs font-semibold text-[var(--text-muted)]">What happened in the simulation</dt>
-            <dd className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
-              {simulationLabel}{showFaultTilt && currentWin.true_label === "sensor_fault" && replay.run_metadata.fault_types === "bias_step"
-                ? " (injected tilt bias)" : ""}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-semibold text-[var(--text-muted)]">What the sensors showed</dt>
-            <dd className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
-              {chartLabel} {reading}{chartUnit === "°" ? "" : " "}{chartUnit}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs font-semibold text-[var(--text-muted)]">What the software reported</dt>
-            <dd className="mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
-              Persisted alarm · {alarmLabel}
-              {currentWin.alarm_state !== currentWin.true_label && <span className="ml-2 text-xs text-[var(--status-warning)]">Differs from simulation</span>}
-            </dd>
-          </div>
-        </dl>
-        <SimTrendChart
-          data={primaryChart}
-          label={chartLabel}
-          unit={chartUnit}
-          color="var(--chart-series-1)"
-          markerTime={currentWin.t_end}
-        />
-      </section>
-
-      <details
-        className="panel-surface rounded-xl p-3 sm:p-4"
-        onToggle={handleTechnicalToggle}
-      >
-        <summary className="cursor-pointer text-sm font-bold text-[var(--text-primary)]">Technical details</summary>
-        {technicalOpen && (
-        <div className="mt-3 space-y-5">
       {/* Run Selector & Fixed Rule Documentation */}
       <section className="panel-surface rounded-2xl p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -3058,9 +2876,18 @@ function ReplaySection({
       </section>
 
       {/* Playback Controls & Scrubber */}
-      <section className="panel-surface rounded-2xl p-4 sm:p-5 space-y-4">
+      <section className="panel-surface rounded-2xl p-4 sm:p-5 space-y-4" data-testid="start-here-replay">
+        <h2 className="text-sm font-bold text-[var(--text-primary)]">Replay controls</h2>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onTogglePlay}
+              className="btn-primary px-3 py-2 text-xs"
+            >
+              {isPlaying ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+              {isPlaying ? "Pause" : "Play"}
+            </button>
             <button
               type="button"
               onClick={() => onChangePlaybackIdx(Math.max(0, safeIdx - 1))}
@@ -3117,6 +2944,17 @@ function ReplaySection({
             (mid {currentWin.t_mid.toFixed(2)}s)
           </div>
         </div>
+
+        <label htmlFor="replay-scrubber" className="sr-only">Window timeline scrubber</label>
+        <input
+          id="replay-scrubber"
+          type="range"
+          min={0}
+          max={replay.windows.length - 1}
+          value={safeIdx}
+          onChange={(event) => onChangePlaybackIdx(Number(event.target.value))}
+          className="w-full cursor-pointer accent-[var(--brand-green)]"
+        />
 
         {/* Window Classification vs Persisted Alarm vs Advisory Unknown Flag Strip */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -3863,9 +3701,6 @@ function ReplaySection({
             />
           </div>
         </div>
-      </details>
-        </div>
-        )}
       </details>
     </div>
   );

@@ -181,7 +181,7 @@ export function Navbar() {
   ].includes(location.pathname);
 
   return (
-    <header ref={headerRef} className="sticky top-0 z-50" role="banner">
+    <header ref={headerRef} className={simulationActive ? "relative z-50" : "sticky top-0 z-50"} role="banner">
       {/* Skip link */}
       <a href="#main-content" className="skip-link">
         Skip to main content
