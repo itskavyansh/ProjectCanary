@@ -1,0 +1,40 @@
+# Optional B3 Simulation Realism Extensions & Correlated Drift Check (SYNTHETIC / SIMULATION)
+# Every parameter below is an uncalibrated engineering PLACEHOLDER.
+# Disabled by default (`enabled: false`) so frozen baselines are completely unaffected unless opted in.
+banner: "SYNTHETIC / SIMULATION — OPTIONAL B3 REALISM PLACEHOLDERS. Not field-validated."
+enabled: false
+
+lidar_beam:
+  beam_divergence_mrad: 3.0            # [PLACEHOLDER] full-angle divergence (mrad)
+  max_incidence_angle_deg: 65.0        # [PLACEHOLDER] grazing incidence cutoff -> invalid return
+  dust_extinction_per_m: 0.015         # [PLACEHOLDER] Beer-Lambert attenuation coefficient (1/m)
+  min_snr_dropout_threshold: 0.35      # [PLACEHOLDER] min effective signal factor before probabilistic dropout
+  clutter_prob: 0.03                   # [PLACEHOLDER] per-dwell dust/foreground clutter probability
+  clutter_short_bias_m_range: [0.18, 0.90]
+  incidence_noise_gain: 0.50           # [PLACEHOLDER] additional noise scale factor with incidence secant
+
+imu_thermal_drift:
+  ambient_delta_c_range: [4.0, 12.0]   # [PLACEHOLDER] simulated temperature excursion (deg C)
+  bias_tc_deg_per_c: 0.02              # [PLACEHOLDER] zero-bias thermal sensitivity (deg / deg C)
+  scale_tc_per_c: 0.0015               # [PLACEHOLDER] sensitivity scale drift (1 / deg C)
+  cross_axis_coupling: 0.02            # [PLACEHOLDER] fractional cross-axis tilt leakage
+  enclosure_lag_s_range: [10.0, 35.0]  # [PLACEHOLDER] first-order thermal time constant (s)
+
+richer_piezo:
+  machinery_hum_rms: 0.006             # [PLACEHOLDER] low-amplitude periodic machinery hum (V)
+  machinery_period_s: 30.0             # [PLACEHOLDER] envelope period of cyclic background machinery (s)
+  ringdown_tau_s: 2.5                  # [PLACEHOLDER] exponential decay constant of local transient impacts (s)
+  ringdown_events_range: [1, 3]        # [PLACEHOLDER] count of transient ring-down knocks per run
+  ringdown_peak_range: [0.025, 0.055]  # [PLACEHOLDER] benign local knock peak amplitude (V)
+  wave_speed_m_s: 350.0                # [PLACEHOLDER] nominal surface propagation speed (m/s)
+  attenuation_alpha: 1.0               # [PLACEHOLDER] radial attenuation exponent with distance
+  adc_full_scale_v: 4.096              # ADS1115 gain=1 full-scale rail (V)
+
+correlated_drift_check:
+  min_tilt_deg: 0.25                   # [PLACEHOLDER] minimum max-node tilt to check multi-node pattern
+  strict_parallel_cos_min: 0.85        # [PLACEHOLDER] strongly parallel vectors (catches far-focal-point illusion)
+  strict_max_circular_spread: 0.12     # [PLACEHOLDER] tight angular clustering for strict parallel drift
+  parallel_cos_min: 0.70               # [PLACEHOLDER] mean pairwise cosine threshold with high residual
+  max_circular_spread: 0.25            # [PLACEHOLDER] circular dispersion upper bound for parallel drift
+  min_convergence_residual_m: 6.5      # [PLACEHOLDER] high radial residual separates parallel drift from converging basin
+  far_centre_distance_m: 40.0          # [PLACEHOLDER] diagnostic distance context
