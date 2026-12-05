@@ -1,0 +1,49 @@
+# Two-Node Prototype Configuration (SYNTHETIC / SIMULATION — UNCALIBRATED PLACEHOLDER)
+# All noise levels, baseline lengths, and thresholds below are engineering PLACEHOLDERS.
+# Calibration against hardware requires representative prototype telemetry logs (blocked on hardware data).
+banner: "SYNTHETIC / SIMULATION — UNCALIBRATED TWO-NODE PLACEHOLDER. Requires representative hardware logs for calibration."
+seed: 20261201
+
+topology:
+  nodes: ["NODE_01", "NODE_02"]
+  node_xy:
+    NODE_01: [0.0, 0.0]
+    NODE_02: [20.0, 0.0]
+  baseline_m: 20.0
+  hub_xy: [10.0, 0.0]
+
+run:
+  duration_s: 240.0
+  sample_rate_hz: 1.0
+  window_s: 5.0
+  overlap: 0.5
+  lead_in_s: 30.0
+  long_horizon_windows: 12
+
+simulation_noise_placeholder:
+  imu_noise_sd_deg: 0.14
+  piezo_rms_base: 0.008
+  piezo_peak_base: 0.016
+  range_noise_sd_m: 0.008
+  range_sweep_period_s: 5.0
+  base_latency_s: 0.25
+
+thresholds:
+  quiet_tilt_deg: 0.30              # PLACEHOLDER: min baseline-subtracted tilt on both nodes
+  elevated_tilt_deg: 0.35           # PLACEHOLDER: max node tilt needed to exit QUIET
+  single_node_ratio: 2.4            # PLACEHOLDER: max/min ratio flagging single-node excursion
+  implausible_tilt_deg: 3.5         # PLACEHOLDER: out-of-envelope IMU reading
+  stuck_std_deg: 1.0e-4             # PLACEHOLDER: flatline IMU std threshold
+  piezo_rms_elevated: 0.045         # PLACEHOLDER: elevated sustained piezo RMS
+  piezo_impulse_peak: 0.035         # PLACEHOLDER: impulse peak threshold
+  range_change_anomaly_m: 0.11      # PLACEHOLDER: ultrasonic / range anomaly threshold (m)
+  range_max_staleness_s: 45.0       # PLACEHOLDER: range staleness limit outside blackout (s)
+  high_loss_threshold: 0.30         # PLACEHOLDER: net missing_frac >= 0.30 -> SINGLE_NODE_ONLY
+  blackout_missing_frac: 0.99       # PLACEHOLDER: net missing_frac >= 0.99 -> BLIND_BLACKOUT
+  active_node_max_missing_frac: 0.80
+
+replay_units:
+  distance_input_unit: "cm"         # Matches API.md prototype payload contract (distance in cm -> m)
+  max_gap_s: 3.0                    # Causal backward-hold limit before marking packet_received=0 (NaN)
+  grid_period_s: 1.0                # Uniform resampling cadence for feature windowing
+  mask_faulted_channels: true       # Mask channels flagged with "fault" status to NaN
