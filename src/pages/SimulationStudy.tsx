@@ -8,6 +8,7 @@ import {
   Compass,
   FileCode2,
   FlaskConical,
+  GitCompare,
   Info,
   Layers,
   Pause,
@@ -35,12 +36,14 @@ import {
 } from "recharts";
 import { DataStatus } from "../components/DataStatus";
 import { fetchAndValidateSimJson, JUDGE_EXAMPLES, keyMomentIndex, REPLAY_FRAME_MS } from "./simulationReplay";
+import { SimulationProvenanceSection } from "./SimulationProvenanceSection";
 import { deepSanitizeSim } from "./simulationText";
 import {
   EXPECTED_SIM_BANNER,
   type ReplayClassKey,
   type SimBundle,
   type SimParametersData,
+  type SimProvenanceAndVersionsData,
   type SimReplayData,
   type SimReplayExplanationsData,
   type SimResultsBySplitData,
@@ -223,6 +226,12 @@ const SIM_TABS: {
     shortDesc: "Literature basis, sources & PLACEHOLDER audit",
     icon: BookOpen,
   },
+  {
+    id: "provenance",
+    label: "6. Provenance",
+    shortDesc: "v2/v3/Stage 3 comparison & SHA-256 hashes",
+    icon: GitCompare,
+  },
 ];
 
 const REPLAY_CLASSES: {
@@ -387,7 +396,8 @@ export function SimulationStudy() {
       candidate === "results" ||
       candidate === "robustness" ||
       candidate === "replay" ||
-      candidate === "parameters"
+      candidate === "parameters" ||
+      candidate === "provenance"
     ) {
       return candidate;
     }
@@ -440,6 +450,7 @@ export function SimulationStudy() {
         resultsModelComparison,
         robustness,
         parameters,
+        provenanceAndVersions,
         repNormal,
         repGradual,
         repRapid,
@@ -496,6 +507,10 @@ export function SimulationStudy() {
           "unsourced_items",
           "timescale_note",
         ]),
+        fetchAndValidateSimJson<SimProvenanceAndVersionsData>(
+          "provenance_and_versions.json",
+          ["provenance_hashes", "version_comparisons", "evidence_boundaries"]
+        ),
         fetchAndValidateSimJson<SimReplayData>("replay_normal.json", [
           "windows",
           "run_metadata",
@@ -559,6 +574,7 @@ export function SimulationStudy() {
         resultsModelComparison,
         robustness,
         parameters: deepSanitizeSim(parameters),
+        provenanceAndVersions: deepSanitizeSim(provenanceAndVersions),
         replays: {
           normal: repNormal,
           gradual: repGradual,
@@ -670,7 +686,7 @@ export function SimulationStudy() {
         {/* Sub-view tab bar */}
         <nav
           aria-label="Simulation study views"
-          className="panel-surface grid grid-cols-1 gap-1.5 rounded-xl p-2 sm:grid-cols-2 lg:grid-cols-5"
+          className="panel-surface grid grid-cols-1 gap-1.5 rounded-xl p-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
         >
           {SIM_TABS.map((tab) => {
             const Icon = tab.icon;
@@ -787,6 +803,9 @@ export function SimulationStudy() {
           )}
           {activeTab === "parameters" && (
             <ParametersSection parameters={bundle.parameters} />
+          )}
+          {activeTab === "provenance" && (
+            <SimulationProvenanceSection data={bundle.provenanceAndVersions} />
           )}
         </div>
       )}

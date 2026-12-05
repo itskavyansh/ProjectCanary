@@ -6,7 +6,8 @@ export type SimTabId =
   | "results"
   | "robustness"
   | "replay"
-  | "parameters";
+  | "parameters"
+  | "provenance";
 
 export type ReplayClassKey =
   | "normal"
@@ -767,6 +768,200 @@ export interface SimReplayExplanationsData extends SimCommonEnvelope {
   explanations: ReplayExplanationRecord[];
 }
 
+export interface ProvenanceHashEntry {
+  path: string;
+  sha256: string;
+  bytes: number;
+  scope: string;
+  role: string;
+}
+
+export interface FrozenDiagnosticsBundleEntry extends ProvenanceHashEntry {
+  frozen_count: number;
+  total_pinned_inputs: number;
+  plan_commit: string;
+}
+
+export interface EvidenceBoundaryItem {
+  id: string;
+  title: string;
+  status_tag: string;
+  scope: string;
+  summary: string;
+  limitation: string;
+}
+
+export interface V2VsV3AllSnrComparisonRow {
+  split: string;
+  regime: string;
+  model: string;
+  v2_window_macro_f1: number;
+  v3_window_macro_f1: number;
+  delta_window_macro_f1: number;
+  v2_alarm_macro_f1: number;
+  v3_alarm_macro_f1: number;
+  delta_alarm_macro_f1: number;
+  v2_detect_rate: number;
+  v3_detect_rate: number;
+  delta_detect_rate: number;
+  v2_fa_episodes_per_run: number | null;
+  v3_fa_episodes_per_run: number | null;
+}
+
+export interface V2VsV3Snr2ComparisonRow {
+  split: string;
+  regime: string;
+  model: string;
+  n_runs: number;
+  v2_alarm_macro_f1: number;
+  v3_alarm_macro_f1: number;
+  delta_alarm_macro_f1: number;
+  v2_gradual_window_recall: number | null;
+  v3_gradual_window_recall: number | null;
+  v2_rapid_window_recall: number | null;
+  v3_rapid_window_recall: number | null;
+  v2_all_events_detect_rate: number | null;
+  v3_all_events_detect_rate: number | null;
+  v2_gradual_sf_confusions: number;
+  v3_gradual_sf_confusions: number;
+  delta_gradual_sf_confusions: number;
+}
+
+export interface C4CleanCohortRow {
+  cohort: string;
+  subgroup: string;
+  model: string;
+  n_windows: number;
+  event_macro_f1: number;
+  gradual_recall: number;
+  rapid_recall: number;
+  normal_false_hazard_rate: number | null;
+  sensor_health_f1: number | null;
+  network_health_f1: number | null;
+}
+
+export interface C4PacketConditionRow {
+  condition: string;
+  gateway_mode: string;
+  model: string;
+  event_macro_f1: number;
+  gradual_recall_snr_ge2: number;
+  rapid_recall_snr_ge2: number;
+  abn_vib_recall: number;
+  comm_mask_rate_on_events: number;
+  normal_false_hazard_rate: number;
+  frac_network_degraded_or_blackout: number;
+}
+
+export interface C4CompoundStressRow {
+  label_set: string;
+  model: string;
+  n_windows: number;
+  event_acc_or_recall: number;
+  comm_mask_rate: number;
+  sf_mask_rate: number;
+  sensor_health_recall: number | null;
+  network_health_recall: number | null;
+  joint_all_3_correct: number;
+}
+
+export interface C8PairedComparisonRow {
+  cohort: string;
+  condition: string;
+  gateway_mode: string;
+  baseline_detect_rate: number;
+  c8_detect_rate: number;
+  delta_detect_pp: number;
+  baseline_false_alert_sensor_h: number;
+  c8_false_alert_sensor_h: number;
+  c8_false_watch_sensor_h: number;
+  baseline_delay_s: number | null;
+  c8_delay_s: number | null;
+  baseline_hazard_transitions_sensor_h: number;
+  c8_hazard_transitions_sensor_h: number;
+  c8_full_transitions_sensor_h: number;
+  c8_event_windows_held_in_loss: number | null;
+}
+
+export interface C2CohortRow {
+  cohort: string;
+  slice: string;
+  subgroup: string;
+  n_windows: number;
+  frac_quiet: number;
+  frac_consistent: number;
+  frac_inconsistent: number;
+  frac_unreliable: number;
+  mean_consistency_score: number;
+}
+
+export interface B3RealismRow {
+  realism_arm: string;
+  run_class: string;
+  n_windows: number;
+  v3_rf_hazard_or_recall: number;
+  c4_rf_hazard_or_recall: number;
+  c2_consistent_rate: number;
+  c2_inconsistent_rate: number;
+  drift_parallel_rate: number;
+  lidar_clutter_count: number;
+}
+
+export interface CorrelatedDriftRow {
+  pattern: string;
+  n_windows: number;
+  v3_rf_hazard_rate: number;
+  c4_rf_hazard_rate: number;
+  c2_consistent_rate: number;
+  c2_inconsistent_rate: number;
+  drift_parallel_rate: number;
+  drift_converging_rate: number;
+}
+
+export interface SimProvenanceAndVersionsData extends SimCommonEnvelope {
+  title: string;
+  description: string;
+  evidence_boundaries: EvidenceBoundaryItem[];
+  provenance_hashes: {
+    product_configs: ProvenanceHashEntry[];
+    frozen_models_and_operating_points: ProvenanceHashEntry[];
+    frozen_datasets_v3: ProvenanceHashEntry[];
+    stage3_reports_and_bundle: {
+      reports: ProvenanceHashEntry[];
+      frozen_diagnostics_bundle: FrozenDiagnosticsBundleEntry;
+    };
+  };
+  version_comparisons: {
+    v2_vs_v3: {
+      source_files: string[];
+      caveat: string;
+      all_snr_paired: V2VsV3AllSnrComparisonRow[];
+      snr_gt_2_paired: V2VsV3Snr2ComparisonRow[];
+    };
+    v3_vs_c4_decoupled: {
+      source_files: string[];
+      caveat: string;
+      clean_cohorts: C4CleanCohortRow[];
+      packet_conditions: C4PacketConditionRow[];
+      compound_stress: C4CompoundStressRow[];
+    };
+    v3_baseline_vs_c8_experimental: {
+      experimental: boolean;
+      deployed_on_default_demo: boolean;
+      source_files: string[];
+      caveat: string;
+      paired_rows: C8PairedComparisonRow[];
+    };
+    c2_physics_and_b3_realism: {
+      source_files: string[];
+      caveat: string;
+      c2_cohorts: C2CohortRow[];
+      b3_realism_stress: B3RealismRow[];
+      correlated_drift_sweep: CorrelatedDriftRow[];
+    };
+  };
+}
+
 export interface SimBundle {
   summary: SimSummaryData;
   resultsBySplit: SimResultsBySplitData;
@@ -775,6 +970,7 @@ export interface SimBundle {
   resultsModelComparison: SimResultsModelComparisonData;
   robustness: SimRobustnessData;
   parameters: SimParametersData;
+  provenanceAndVersions: SimProvenanceAndVersionsData;
   replays: Record<ReplayClassKey, SimReplayData>;
   explanations: Record<ReplayClassKey, SimReplayExplanationsData>;
 }

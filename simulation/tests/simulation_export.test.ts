@@ -22,6 +22,7 @@ const EXPECTED_FILES = [
   "results_model_comparison.json",
   "robustness.json",
   "parameters.json",
+  "provenance_and_versions.json",
   "replay_normal.json",
   "replay_gradual.json",
   "replay_rapid.json",
@@ -455,5 +456,52 @@ test("Scenario 8: Overview Summary renders values from summary.json and no detai
     detailsCount >= 10,
     `Expected at least 10 collapsed <details> blocks for large tables and secondary charts, found ${detailsCount}`
   );
+});
+
+// -----------------------------------------------------------------------------
+// SCENARIO 9: Provenance & version-comparison export + 6th tab integration
+// -----------------------------------------------------------------------------
+test("Scenario 9: provenance_and_versions.json matches schema and SimulationStudy wires 6th provenance tab safely", () => {
+  const prov = readSimJson("provenance_and_versions.json");
+  validateSimEnvelope(prov, "provenance_and_versions.json", [
+    "file_id",
+    "evidence_boundaries",
+    "provenance_hashes",
+    "version_comparisons",
+  ]);
+  assert.equal(prov.file_id, "provenance_and_versions");
+
+  const hashes = prov.provenance_hashes as Record<string, unknown>;
+  const configs = hashes.product_configs as Record<string, unknown>[];
+  const models = hashes.frozen_models_and_operating_points as Record<string, unknown>[];
+  const datasets = hashes.frozen_datasets_v3 as Record<string, unknown>[];
+  assert.ok(Array.isArray(configs) && configs.length === 15);
+  assert.ok(Array.isArray(models) && models.length === 5);
+  assert.ok(Array.isArray(datasets) && datasets.length === 7);
+
+  const comp = prov.version_comparisons as Record<string, unknown>;
+  assert.ok("v2_vs_v3" in comp);
+  assert.ok("v3_vs_c4_decoupled" in comp);
+  const c8 = comp.v3_baseline_vs_c8_experimental as Record<string, unknown>;
+  assert.equal(c8.experimental, true);
+  assert.equal(c8.deployed_on_default_demo, false);
+
+  const simStudyPath = path.resolve(__dirname, "..", "..", "src", "pages", "SimulationStudy.tsx");
+  const simStudySrc = fs.readFileSync(simStudyPath, "utf-8");
+  assert.ok(simStudySrc.includes('"provenance"'));
+  assert.ok(simStudySrc.includes("SimulationProvenanceSection"));
+  assert.ok(simStudySrc.includes("provenance_and_versions.json"));
+
+  const provSectionPath = path.resolve(
+    __dirname,
+    "..",
+    "..",
+    "src",
+    "pages",
+    "SimulationProvenanceSection.tsx"
+  );
+  const provSectionSrc = fs.readFileSync(provSectionPath, "utf-8");
+  assert.ok(provSectionSrc.includes('data-testid="start-here-provenance"'));
+  assert.ok(!/<details\b[^>]*\bopen\b/.test(provSectionSrc));
 });
 
