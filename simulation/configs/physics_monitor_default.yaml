@@ -1,0 +1,24 @@
+# C2 Independent Physics-Consistency Monitor (SYNTHETIC / SIMULATION).
+# All thresholds below are uncalibrated engineering PLACEHOLDERS (not field-validated).
+
+banner: "SYNTHETIC / SIMULATION. Independent physics-consistency diagnostic, not field-validated."
+
+min_active_nodes: 3                    # [PLACEHOLDER] >=3 nodes required for overdetermined 2D convergence fit
+max_node_missing_frac: 0.60            # [PLACEHOLDER] per-node missing fraction above which node is inactive
+max_net_missing_frac: 0.35             # [PLACEHOLDER] network missing fraction triggering HIGH_PACKET_LOSS
+
+signal_noise_floor_deg: 0.30           # [PLACEHOLDER] min max-node baseline-subtracted tilt to test consistency (else QUIET)
+participating_tilt_deg: 0.18           # [PLACEHOLDER] min per-node baseline-subtracted tilt to count as participating
+min_participating_nodes: 2             # [PLACEHOLDER] min participating nodes for CONSISTENT deformation
+consistent_weighted_cos_min: 0.65      # [PLACEHOLDER] min weighted ray alignment cosine for CONSISTENT
+consistent_residual_m_max: 6.5         # [PLACEHOLDER] max weighted orthogonal ray residual (m) for CONSISTENT
+max_single_node_dominance_ratio: 2.8   # [PLACEHOLDER] max (top1 / max(top2, 0.15)) before flagging 1-node dominance
+loo_residual_max_m: 8.5                # [PLACEHOLDER] max leave-one-out residual (m) when >=4 active nodes
+
+hub_common_mode_moving_ref_m: 0.09     # [PLACEHOLDER] |hub_common_mode_m| threshold for MOVING_REFERENCE
+hub_residual_fault_m: 0.11             # [PLACEHOLDER] hub_residual_abs_max_m threshold for HUB_RANGE_ANOMALY
+hub_max_staleness_s: 45.0              # [PLACEHOLDER] hub_staleness_max_s threshold (>35 s normal CW/CCW sweep revisit)
+
+lead_in_s: 30.0                        # [PLACEHOLDER] observable lead-in baseline duration (s)
+trailing_windows: 12                   # [PLACEHOLDER] causal trailing window horizon (matches dataset_default.yaml)
+reg_lambda: 0.001                      # [PLACEHOLDER] small Tikhonov regularization for 2x2 ray intersection
