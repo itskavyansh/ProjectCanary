@@ -354,8 +354,11 @@ def finalize(buf: Buffers) -> tuple[pd.DataFrame, dict]:
 def generate_telemetry(timeline, seed: int, sensor_cfg: dict, profile: dict,
                        fault_plan: list | None = None, confounder_cfg: dict | None = None,
                        confounder_kinds: list | None = None, lead_in_end_s: float | None = None,
-                       hooks: list | None = None, n_bursts: int | None = None):
-    """Full pipeline. confounder_cfg=None -> no benign confounders. fault_plan=None -> no faults."""
+                       hooks: list | None = None, n_bursts: int | None = None,
+                       packet_cfg: dict | None = None):
+    """Full pipeline. confounder_cfg=None -> no benign confounders. fault_plan=None -> no faults.
+    packet_cfg=None (or enabled=False) -> packet layer OFF, identical to frozen baseline.
+    """
     state = load_state(timeline)
     if lead_in_end_s is not None:        # observable baseline window override (e.g. first 30 s of the run)
         state.lead_in_end_s = float(lead_in_end_s)
@@ -368,6 +371,9 @@ def generate_telemetry(timeline, seed: int, sensor_cfg: dict, profile: dict,
     if fault_plan:
         from .faults import apply_faults
         apply_faults(buf, fault_plan)
+    if packet_cfg is not None and bool(packet_cfg.get("enabled", False)):
+        from .packets import finalize_with_packets
+        return finalize_with_packets(buf, packet_cfg)
     return finalize(buf)
 
 

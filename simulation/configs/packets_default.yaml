@@ -1,0 +1,175 @@
+# Optional LoRa packet & gateway windowing layer config (SYNTHETIC / SIMULATION).
+# OFF by default (`enabled: false`): when false, the simulation pipeline bypasses
+# `canary_sim/packets.py` completely and every existing hash, feature, model, and test
+# is 100% unchanged.
+#
+# Legend:
+#   [USER-SPEC]   = fixed by the packet-layer specification
+#   [PLACEHOLDER] = synthetic / uncalibrated engineering parameter; NOT hardware-measured
+#                   and NOT asserting any regional RF regulation.
+
+enabled: false                         # [USER-SPEC] OFF by default; must be explicitly enabled
+
+master_seed: 20261117                  # [USER-SPEC] matches frozen simulation master seed
+
+payload:
+  version: 1                           # [PLACEHOLDER] protocol version identifier
+  # Every field width below is a PLACEHOLDER (little-endian packed structs):
+  corner_packet_fields_placeholder:
+    version_bytes: 1                   # [PLACEHOLDER] uint8
+    node_id_bytes: 1                   # [PLACEHOLDER] uint8 (1..4 -> NODE_01..NODE_04)
+    seq_num_bytes: 2                   # [PLACEHOLDER] uint16 (0..65535 with rollover)
+    node_timestamp_ms_bytes: 4         # [PLACEHOLDER] uint32 (node local clock in ms, mod 2^32)
+    tilt_x_mdeg_bytes: 2               # [PLACEHOLDER] int16 (0.001 deg LSB; -32768 = NaN sentinel)
+    tilt_y_mdeg_bytes: 2               # [PLACEHOLDER] int16 (0.001 deg LSB; -32768 = NaN sentinel)
+    piezo_rms_raw_bytes: 2             # [PLACEHOLDER] uint16 (0.1 mV = 1e-4 V LSB; 65535 = NaN sentinel)
+    piezo_peak_raw_bytes: 2            # [PLACEHOLDER] uint16 (0.1 mV = 1e-4 V LSB; 65535 = NaN sentinel)
+    piezo_event_count_bytes: 1         # [PLACEHOLDER] uint8 (0..255 threshold-crossing count)
+    health_flags_bytes: 1              # [PLACEHOLDER] uint8 observable bitmask (sensor status, low-batt, self-test)
+    crc16_bytes: 2                     # [PLACEHOLDER] uint16 CRC-16/CCITT-FALSE
+  hub_packet_fields_placeholder:
+    version_bytes: 1                   # [PLACEHOLDER] uint8
+    hub_id_bytes: 1                    # [PLACEHOLDER] uint8 (0 -> HUB)
+    seq_num_bytes: 2                   # [PLACEHOLDER] uint16 (0..65535 with rollover)
+    hub_timestamp_ms_bytes: 4          # [PLACEHOLDER] uint32 (hub local clock in ms, mod 2^32)
+    target_node_id_bytes: 1            # [PLACEHOLDER] uint8 (1..4 -> NODE_01..NODE_04)
+    range_mm_bytes: 2                  # [PLACEHOLDER] uint16 (1 mm = 0.001 m LSB; 65535 = NaN/no-return)
+    lidar_new_bytes: 1                 # [PLACEHOLDER] uint8 (1 = fresh dwell reading, 0 = none)
+    health_flags_bytes: 1              # [PLACEHOLDER] uint8 observable bitmask
+    crc16_bytes: 2                     # [PLACEHOLDER] uint16 CRC-16/CCITT-FALSE
+  tilt_lsb_deg: 0.001                  # [USER-SPEC] [PLACEHOLDER] int16 resolution (millidegrees)
+  piezo_lsb_v: 0.0001                  # [PLACEHOLDER] uint16 resolution (0.1 mV = 1e-4 V)
+  range_lsb_m: 0.001                   # [PLACEHOLDER] uint16 resolution (1 mm)
+  impulse_peak_thresh_v: 0.035         # [PLACEHOLDER] observable piezo threshold for piezo_event_count
+  epoch_offset_s: 3600.0               # [PLACEHOLDER] arbitrary positive local clock start offset (1 h)
+  initial_seq_wrap_prob: 0.25          # [PLACEHOLDER] fraction of node streams starting near 65535 to exercise rollover
+  low_battery_node_prob: 0.05          # [PLACEHOLDER] observable low-battery placeholder flag probability
+
+lora:
+  # Standard Semtech LoRa PHY formula parameters (software link budget ONLY; no RF propagation)
+  spreading_factors: [7, 8, 9, 10, 11, 12]   # [USER-SPEC]
+  bandwidth_hz: 125000                       # [USER-SPEC] 125 kHz
+  coding_rate: "4/5"                         # [USER-SPEC] CR = 1 -> 4/(4+1)
+  preamble_symbols: 8                        # [USER-SPEC]
+  explicit_header: true                      # [USER-SPEC] IH = 0
+  crc_on: true                               # [USER-SPEC] CRC = 1
+  low_data_rate_optimize: "auto"             # [USER-SPEC] DE = 1 when T_sym >= 16 ms (SF11, SF12 at 125 kHz)
+  packet_periods_s: [2.5, 5.0]               # [USER-SPEC] default 2.5 s window step, also test 5.0 s
+  default_packet_period_s: 2.5               # [USER-SPEC]
+  n_corner_nodes: 4                          # [USER-SPEC] NODE_01..NODE_04
+  include_hub: true                          # [USER-SPEC] 4 corner nodes + 1 central LiDAR hub
+  duty_cycle_limit_placeholder: 0.01         # [PLACEHOLDER] generic 1% duty-cycle cap; NO regional regulation asserted
+  max_channel_load_placeholder: 0.25         # [PLACEHOLDER] aggregate channel load ceiling for unslotted operation
+  max_aloha_collision_placeholder: 0.35      # [PLACEHOLDER] pure-ALOHA collision probability ceiling
+
+gateway:
+  mode: "robust"                       # [USER-SPEC] "naive" or "robust"
+  reorder_timeout_s: 2.2               # [PLACEHOLDER] causal gateway watermark timeout for late-packet drop (s)
+  reorder_buffer_max_packets: 16       # [PLACEHOLDER] per-node reorder buffer capacity
+  dedupe_history_packets: 64           # [PLACEHOLDER] per-node sequence deduplication window
+  ref_min_latency_s: 0.30              # [PLACEHOLDER] nominal minimum gateway transport delay reference (s)
+  lead_in_s: 30.0                      # [PLACEHOLDER] observable gateway lead-in window for hub range baseline (s)
+
+transport:
+  # Default transport settings when enabled (overridden per evaluation condition C1..C4 below)
+  clock_offset_sd_s: 0.5               # [PLACEHOLDER] per-node initial clock offset SD (s)
+  clock_drift_ppm_sd: 20.0             # [PLACEHOLDER] per-node clock frequency drift SD (ppm)
+  timestamp_jitter_sd_s: 0.050         # [PLACEHOLDER] per-packet node timestamp jitter SD (s)
+  extra_loss_prob: 0.0                 # [PLACEHOLDER] independent packet loss on top of sensor_default.yaml comms
+  burst_loss_enabled: false            # [PLACEHOLDER] 2-state Gilbert-Elliott burst loss toggle
+  burst_p_enter: 0.0                   # [PLACEHOLDER] P(good -> burst) per packet
+  burst_p_exit: 0.30                   # [PLACEHOLDER] P(burst -> good) per packet
+  burst_drop_prob: 0.75                # [PLACEHOLDER] P(drop | burst)
+  duplicate_prob: 0.01                 # [PLACEHOLDER] per-packet duplicate delivery probability
+  duplicate_delay_s_range: [0.30, 1.35] # [PLACEHOLDER] extra delay of duplicate copy after primary (s)
+  reorder_prob: 0.02                   # [PLACEHOLDER] per-packet out-of-order delay probability
+  reorder_delay_s_range: [1.15, 1.95]  # [PLACEHOLDER] extra delay causing arrival after subsequent packet (s)
+  extra_latency_median_s: 0.0          # [PLACEHOLDER] median of additional lognormal transport delay (s)
+  extra_latency_sigma_ln: 0.45         # [PLACEHOLDER] log-SD of additional transport delay
+  node_dropout_prob: 0.0               # [PLACEHOLDER] per-run probability a single corner node drops out
+  node_dropout_duration_s_range: [15.0, 30.0] # [PLACEHOLDER] single-node dropout duration range (s)
+  outage_enabled: false                # [PLACEHOLDER] deterministic/seeded network-wide blackout toggle
+  outage_duration_s: 40.0              # [PLACEHOLDER] network-wide blackout duration (s)
+  outage_event_offset_s: 2.5           # [PLACEHOLDER] blackout start offset after event onset on event runs (s)
+  outage_normal_start_s_range: [60.0, 140.0] # [PLACEHOLDER] blackout start range on normal runs (s)
+
+conditions:
+  # Evaluation conditions (all values [PLACEHOLDER] except user-specified C0/C1/C2 targets):
+  C0:
+    label: "C0: Flag Off (Frozen Baseline)"
+    enabled: false
+  C1:
+    label: "C1: Benign Link (~1% dup, ~2% reorder, 0.5 s offset SD, 50 ms jitter)"
+    enabled: true
+    transport:
+      clock_offset_sd_s: 0.5
+      clock_drift_ppm_sd: 20.0
+      timestamp_jitter_sd_s: 0.050
+      extra_loss_prob: 0.0
+      burst_loss_enabled: false
+      duplicate_prob: 0.01
+      duplicate_delay_s_range: [0.30, 1.35]
+      reorder_prob: 0.02
+      reorder_delay_s_range: [1.15, 1.95]
+      extra_latency_median_s: 0.0
+      extra_latency_sigma_ln: 0.40
+      node_dropout_prob: 0.0
+      outage_enabled: false
+  C2:
+    label: "C2: Harsh Link (~5% dup, ~10% reorder, 3 s offset SD, 300 ms jitter, burst loss)"
+    enabled: true
+    transport:
+      clock_offset_sd_s: 3.0
+      clock_drift_ppm_sd: 100.0
+      timestamp_jitter_sd_s: 0.300
+      extra_loss_prob: 0.02
+      burst_loss_enabled: true
+      burst_p_enter: 0.04
+      burst_p_exit: 0.28
+      burst_drop_prob: 0.75
+      duplicate_prob: 0.05
+      duplicate_delay_s_range: [0.35, 1.85]
+      reorder_prob: 0.10
+      reorder_delay_s_range: [1.15, 2.50]
+      extra_latency_median_s: 0.20
+      extra_latency_sigma_ln: 0.45
+      node_dropout_prob: 0.10
+      node_dropout_duration_s_range: [15.0, 30.0]
+      outage_enabled: false
+  C3:
+    label: "C3: Network-Wide Outage During Event (40 s blackout)"
+    enabled: true
+    transport:
+      clock_offset_sd_s: 0.5
+      clock_drift_ppm_sd: 20.0
+      timestamp_jitter_sd_s: 0.050
+      extra_loss_prob: 0.0
+      burst_loss_enabled: false
+      duplicate_prob: 0.01
+      duplicate_delay_s_range: [0.30, 1.35]
+      reorder_prob: 0.02
+      reorder_delay_s_range: [1.15, 1.95]
+      extra_latency_median_s: 0.0
+      extra_latency_sigma_ln: 0.40
+      node_dropout_prob: 0.0
+      outage_enabled: true
+      outage_duration_s: 40.0
+      outage_event_offset_s: 2.5
+      outage_normal_start_s_range: [60.0, 140.0]
+  C4:
+    label: "C4: High-Latency Link (heavy lognormal tail > reorder timeout)"
+    enabled: true
+    transport:
+      clock_offset_sd_s: 0.5
+      clock_drift_ppm_sd: 20.0
+      timestamp_jitter_sd_s: 0.050
+      extra_loss_prob: 0.0
+      burst_loss_enabled: false
+      duplicate_prob: 0.01
+      duplicate_delay_s_range: [0.30, 1.35]
+      reorder_prob: 0.04
+      reorder_delay_s_range: [1.15, 2.20]
+      extra_latency_median_s: 1.90
+      extra_latency_sigma_ln: 0.70
+      node_dropout_prob: 0.0
+      outage_enabled: false

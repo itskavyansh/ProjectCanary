@@ -1,0 +1,18 @@
+# SYNTHETIC / SIMULATION. Simulated decision support, not a safety interlock.
+# All values are engineering PLACEHOLDERS. Tune on validation runs only.
+watch_windows: 2
+alert_windows: 2
+recovery_windows: 3
+min_dwell_s: 10.0
+stale_hold_s: 30.0
+stale_input_s: 10.0
+watch_enter_score: 0.45
+watch_hold_score: 0.35
+alert_enter_score: 0.55
+alert_hold_score: 0.45
+min_node_availability: 0.50
+min_healthy_nodes: 2
+network_missing_fraction: 0.50
+blackout_missing_fraction: 0.90
+network_late_drops: 3
+hub_max_staleness_s: 25.0

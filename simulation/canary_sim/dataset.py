@@ -63,10 +63,13 @@ def generate_one_run(
     ds_cfg: dict,
     profile: dict,
     save_run_dir: Path | None = None,
+    packet_cfg: dict | None = None,
+    packet_diag_out: list | None = None,
 ) -> tuple[dict, pd.DataFrame, pd.DataFrame]:
     """Generate one run end-to-end: state timeline -> telemetry -> labels -> window features.
 
-    Returns (manifest_row, labels_df, features_df).
+    Returns (manifest_row, labels_df, features_df). When `packet_cfg` is None or has
+    `enabled: false` (the default), execution is 100% identical to the frozen pipeline.
     """
     seed = int(spec["seed"])
     split = str(spec["split"])
@@ -137,7 +140,10 @@ def generate_one_run(
         lead_in_end_s=lead_in_s if not has_basin else None,
         hooks=hooks,
         n_bursts=n_bursts,
+        packet_cfg=packet_cfg,
     )
+    if packet_diag_out is not None and "packet_diagnostics" in tele_meta:
+        packet_diag_out.append(tele_meta["packet_diagnostics"])
 
     # 4. Separate labels derived from state timeline + fault/event metadata
     wins = W.make_windows(T, float(wcfg["window_s"]), float(wcfg["overlap"]))
@@ -339,6 +345,7 @@ def build_datasets(
     out_dir: str | Path | None = None,
     save_per_run_files: bool = False,
     config_files: dict | None = None,
+    packet_cfg: dict | None = None,
 ) -> dict[str, pd.DataFrame]:
     """Generate the full dataset suite and optionally write manifest, labels, features and metadata.
 
@@ -353,7 +360,14 @@ def build_datasets(
 
     for sp in specs:
         mrow, ldf, fdf = generate_one_run(
-            sp, scen_cfg, sens_cfg, conf_cfg, ds_cfg, profile, save_run_dir=run_store
+            sp,
+            scen_cfg,
+            sens_cfg,
+            conf_cfg,
+            ds_cfg,
+            profile,
+            save_run_dir=run_store,
+            packet_cfg=packet_cfg,
         )
         manifest_rows.append(mrow)
         label_frames.append(ldf)
