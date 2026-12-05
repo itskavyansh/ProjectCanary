@@ -1,0 +1,24 @@
+# C4 Separate Physical Event & Health Outputs Configuration (SYNTHETIC / SIMULATION)
+# All thresholds and hyperparameters below are engineering PLACEHOLDER settings.
+# Supervised heads are fit/tuned strictly on `train`/`val` splits of `datasets_v3`.
+seed: 20261117
+
+observability:
+  high_loss_threshold: 0.30          # PLACEHOLDER: net missing_frac >= 0.30 -> PARTIAL_COVERAGE
+  blackout_missing_frac: 0.99        # PLACEHOLDER: net missing_frac >= 0.99 -> BLIND_BLACKOUT
+  blackout_nodes_unavailable: 4      # PLACEHOLDER: all 4 nodes unavailable -> BLIND_BLACKOUT
+  active_node_max_missing_frac: 0.80 # PLACEHOLDER: node treated as active for IMU health iff missing_frac < 0.80
+
+models:
+  lr_c_grid: [0.1, 1.0, 5.0]
+  rf_n_estimators: 120
+  rf_max_depth_grid: [12, 18, null]
+  rf_min_samples_leaf_grid: [1, 3]
+  health_threshold_grid: [0.25, 0.30, 0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.75]
+  health_max_val_normal_fpr: 0.015   # PLACEHOLDER: cap val normal FPR for binary health thresholds
+
+variant_b_augmentation:
+  enabled: true
+  seed: 20261199
+  one_node_drop_frac: 0.25           # PLACEHOLDER: fraction of non-comm train rows duplicated with 1 node zeroed
+  two_node_drop_frac: 0.10           # PLACEHOLDER: fraction of non-comm train rows duplicated with 2 nodes zeroed
