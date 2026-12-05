@@ -590,8 +590,9 @@ class DecoupledRuleModel:
         for ci, cname in enumerate(EVENT_CLASSES):
             ev_probs[ev_pred == cname, ci] = 1.0
 
-        # 2. Sensor health head (uses X_sensor_health ONLY: active-node IMU + hub LiDAR)
-        sh_bin = _apply_sensor_rule(x_sh, self.sensor_thresholds)
+        # 2. Sensor health head (uses X_sensor_health ONLY: active-node IMU + hub LiDAR, blackout staleness suppressed)
+        is_blackout = compute_event_observability(df, cfg) == EventObservability.BLIND_BLACKOUT
+        sh_bin = _apply_sensor_rule(x_sh, self.sensor_thresholds, is_blackout=is_blackout)
         sh_pred = np.where(sh_bin, SensorHealthStatus.SENSOR_DEGRADED, SensorHealthStatus.OK)
         sh_prob = sh_bin.astype(float)
 
@@ -648,11 +649,17 @@ def _apply_event_rule(x_ev: pd.DataFrame, th: dict[str, float]) -> np.ndarray:
     return out
 
 
-def _apply_sensor_rule(x_sh: pd.DataFrame, th: dict[str, float]) -> np.ndarray:
+def _apply_sensor_rule(
+    x_sh: pd.DataFrame, th: dict[str, float], is_blackout: np.ndarray | None = None
+) -> np.ndarray:
+    stale_fault = x_sh["hub_staleness_max_s"].to_numpy(dtype=float) >= th["hub_staleness_max_s_th"]
+    if is_blackout is not None:
+        # Total radio blackout explains stale LiDAR readings without fabricating a sensor fault
+        stale_fault = stale_fault & (~is_blackout)
     hub_fault = (
         (x_sh["hub_common_mode_abs_m"].to_numpy(dtype=float) >= th["hub_common_mode_abs_m_th"])
         | (x_sh["hub_residual_abs_max_m"].to_numpy(dtype=float) >= th["hub_residual_abs_max_m_th"])
-        | (x_sh["hub_staleness_max_s"].to_numpy(dtype=float) >= th["hub_staleness_max_s_th"])
+        | stale_fault
     )
     ratio = x_sh["active_imu_ratio_max_over_2nd"].to_numpy(dtype=float)
     conv_res = x_sh["dir_convergence_residual_m"].to_numpy(dtype=float)
@@ -743,6 +750,7 @@ def fit_decoupled_rule(
     hub_stale_th = float(max(45.0, np.quantile(sh_norm["hub_staleness_max_s"], 0.999) * 1.15))
     sh_spike_th = float(np.quantile(sh_norm["active_imu_std_max"], 0.998) * 1.5)
 
+    va_blackout = compute_event_observability(va, cfg) == EventObservability.BLIND_BLACKOUT
     best_sh_f1 = -1.0
     best_sh_th: dict[str, float] = {}
     for q_tilt_min in (0.96, 0.98, 0.99):
@@ -758,7 +766,7 @@ def fit_decoupled_rule(
                 "imu_single_node_ratio_th": float(sf_ratio),
                 "dir_convergence_residual_m_th": round(conv_res_th, 5),
             }
-            p_sh = _apply_sensor_rule(x_sh_va, cand_sh).astype(int)
+            p_sh = _apply_sensor_rule(x_sh_va, cand_sh, is_blackout=va_blackout).astype(int)
             f1 = float(f1_score(gt_va["y_sensor_bin"], p_sh, zero_division=0))
             if f1 > best_sh_f1:
                 best_sh_f1 = f1
