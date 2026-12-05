@@ -13,18 +13,18 @@ type Example = (typeof JUDGE_EXAMPLES)[number];
 
 const STORIES = {
   rapid: {
-    condition: "The simulator introduced rapid ground movement.",
-    reading: "The hub measures changes in distance to the four corner sensors.",
+    condition: "The simulator introduced rapid vertical ground settlement.",
+    reading: "The chart plots simulated hub-to-corner LiDAR range change relative to baseline (including placeholder range noise), while the alarm triggers from multi-node tilt convergence.",
     chart: "Hub LiDAR range change",
-    caption: "The average distance to the corner sensors fell. Negative values mean the sensors were closer to the hub than at baseline.",
+    caption: "Simulated average hub-to-corner range change relative to baseline (includes placeholder LiDAR range noise); multi-node tilt convergence drives the alarm.",
     unit: "cm",
     getValue: (window: ReplayWindowRecord) => window.lidar_range_change_m.hub_common_mode_m * 100,
   },
   sensor_fault: {
-    condition: "The simulator added a sudden bias to Node 3’s tilt sensor while the ground stayed still.",
-    reading: "The bias shifted the tilt reported by Node 3.",
+    condition: "The simulator injected sudden tilt bias steps on both Node 2 and Node 3 while the ground stayed still.",
+    reading: "The bias shifted tilt readings on Node 2 and Node 3; this chart tracks Node 3’s mean tilt.",
     chart: "Node 3 mean tilt",
-    caption: "Node 3 reported a higher tilt after the bias was injected. The chart shows the reading in degrees.",
+    caption: "Node 3 reported a higher tilt after bias steps were injected on Node 2 and Node 3 (shown here for Node 3 in degrees).",
     unit: "°",
     getValue: (window: ReplayWindowRecord) => window.node_mean_tilt_deg.NODE_03,
   },
@@ -186,7 +186,7 @@ function ClipPlayback({ example, windows, keyIndex }: {
         <div className="sim-demo-card" data-alarm={current.alarm_state !== "normal"}>
           <dt>Persisted alarm</dt>
           <dd aria-live="polite">{alarm}</dd>
-          <dd className="sim-demo-alarm-note">Software output for the current window.</dd>
+          <dd className="sim-demo-alarm-note">Frozen v3 baseline (k=3, m=3) software output for this synthetic replay window (not experimental C8).</dd>
         </div>
       </dl>
     </>
@@ -219,7 +219,7 @@ function SimulationDemo() {
         <div>
           <p className="eyebrow">ProjectCanary · Stage 3</p>
           <h1>Ground monitoring demo</h1>
-          <p className="sim-demo-disclaimer">Simulated decision support, not a safety interlock.</p>
+          <p className="sim-demo-disclaimer">Synthetic simulation replay — not validated on real data. Simulated decision support, not a safety interlock.</p>
         </div>
         <Link to="/simulation/overview" className="btn-secondary sim-demo-study-link">
           Open technical study <ArrowUpRight size={16} aria-hidden="true" />
